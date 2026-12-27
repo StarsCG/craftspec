@@ -1,6 +1,6 @@
 // Shared deterministic retrieval and prompt compiler. No I/O.
 const normalize=s=>String(s).normalize('NFKC').toLowerCase().replace(/[\s，、。！!？?「」“”'’‘.\-_/]+/gu,'')
-const apiVersion='1.2.1', vocabularyVersion='1.1'
+const apiVersion='1.2.1', vocabularyVersion='1.2'
 // Only high-confidence problem / goal families. These rank suggestions, not mandates.
 const problems=[
  [/(弹窗|面板|弹出|转场|窗口|菜单|出现|切换).*(硬|突兀|突然|僵|太冲|不自然|生涩|吓一跳)|硬邦邦.*弹/,[23,24,22],'试短缓出，让面板逐渐停稳。先确认没有加载卡顿。'],
@@ -15,6 +15,7 @@ const problems=[
  [/(别|不|避免|禁止).*(晃|抖动|摇摆|眩晕)/,[90,24],'取消往复位移，可选轻淡入。']
 ]
 const routes=[
+ [/橡皮筋过滚|过滚回弹|滚动边界回弹|rubberbanding\(overscroll\)/,[100,82]],
  [/^(?:用|保留|留下|继续用)玻璃(?:效果|质感)?$/,[2]],
  [/^(?:用|保留|留着|留下|加|想要|想加|要|增加|希望有)?(?:一点|一些)?(?:柔和|轻微|轻|浅)?阴影$/,[13,14]],
  [/滚.{0,20}(一帧|倒着|逐格|倒退)|一帧一帧.{0,8}(倒|滑|走)|逐帧.{0,10}滚/,[50,46],'需要逐帧定位时按滚动进度选帧，反向滚动应回到原帧。'],
@@ -80,8 +81,8 @@ const soften=/(?:别|不用|不要|不需要|不必|不能|不想|避免|不宜)
 const negative=/(?:停止(?:使用|采用|添加|显示|应用|启用|制作)|停止(?=播放)|去除|杜绝|舍掉|勿用|请勿|不要|没有|没用|没必要|免去|不含|不提供|未启用|未使用|不设|不准备|不打算|不再用|不安排|不再|不需要|无需|不用|不想|不希望|不喜欢|不加|不做|不采用|不使用|不启用|不保留|不允许|不可以|不能|不得|不准|不要用|去掉|取消|关闭|关了|关上|停掉|停了|关一下|移除|禁用|禁止|排除|拒绝|避免|舍弃|删掉|去除|撤掉|拿掉|弃用|停用|关掉|放弃|舍去|不考虑|不选|不支持|不显示|不应|不打算|(?<![差区特分个类级识辨判鉴性离告])别(?!名)|莫用|不带|无须|\bno\b|without\b|avoid\b|disable\b|remove\b|\bnot\b|don't\b|do not\b)/i
 const askOnly=/(什么意思|是什么|什么是|有何区别|怎么理解|什么含义|有啥用|是啥|解释|含义|(?<!自)定义|原理|科普|介绍一下|和.{1,16}的区别|什么叫|了解一下|有什么用|有什么区别|what is|explain\b|meaning of)/i
 const conceptGroups=[
- [/玻璃|glass/i,[2,15,20]],[/动效|动画|animations?$/i,[...Array.from({length:12},(_,i)=>21+i),40,44,46,50,53,54,55,57,58,59,60,62]],
- [/阴影|投影/,[12,13,14]],[/弹簧|弹性/,[22,30]],[/固定|吸顶|粘住/,[67,47]],[/渐变/,[6,7,17,42,56]],[/模糊/,[15,2]],[/回弹|反弹|越界|超调/,[22,30]]
+ [/玻璃|glass/i,[2,15,20,96,98]],[/动效|动画|animations?$/i,[...Array.from({length:12},(_,i)=>21+i),40,44,46,50,53,54,55,57,58,59,60,62,93,94,95,97,100]],
+ [/阴影|投影/,[12,13,14]],[/弹簧|弹性/,[22,30]],[/固定|吸顶|粘住/,[67,47]],[/渐变/,[6,7,17,42,56]],[/模糊/,[15,2,96]],[/回弹|反弹|越界|超调/,[22,30]]
 ]
 function mentions(db,clause){
  const key=normalize(clause), found=[]
@@ -115,7 +116,7 @@ function conflictingOff(part){
   /如果|假如|一旦|之后|以后|就会|再打开|重新打开|打开后|是否|能不能|要不要|还是开|没关|还没|关不了|关不掉|(?:关闭|关掉).{1,12}(?:时|之后|期间)/.test(part)
 }
 const plainBase=/(?:纯色|实色|不透明)(?:背景|底色|底)?/
-const glassSurfaces=[2,15,20]
+const glassSurfaces=[2,15,20,96,98]
 const grouped=phrase=>conceptGroups.filter(([re])=>re.test(phrase)).flatMap(([,ids])=>ids)
 // A request to leave existing state untouched is neither adoption nor removal.
 // Do not infer the current value from the dictionary defaults. "不要动效" is an exclusion.
@@ -249,6 +250,7 @@ function scope(db,text,forced){
    limits.push('排除'+(bareObject?object.replace(/^(?:请|帮我|麻烦|把|将)+/,'').replace(/给我?$/,''):db.find(x=>x.id===ids[0])?.cn))
    continue
   }
+  if(hardStop.test(k)&&m.some(n=>n===82||n===100)){uncertain=true;continue}
   const isStop=hardStop.test(k)&&!/(回弹幅度|越界回落|越界效果)/.test(k)
   if(/免了|算了|作罢|省掉|免掉/.test(k)){uncertain=true;continue}
   const neg=negative.exec(part)
@@ -396,7 +398,7 @@ function numericTargets(x,input){
  const shorts=shortDimensions(x.params)
  const fields=x.params.map(p=>{
   const label=p.name.replace(/^(模拟|总|实际)/,'')
-  const aliases={'阻尼比':['阻尼'],'固有频率':['频率'],'模糊半径':['模糊','模糊度'],'白色覆层':['覆层'],'基准间距':['间距']}
+  const aliases={'最大模糊半径':['模糊半径','半径'],'阻尼系数':['阻尼'],'阻尼比':['阻尼'],'固有频率':['频率'],'模糊半径':['模糊','模糊度'],'白色覆层':['覆层'],'基准间距':['间距']}
   const list=[p.name.toLowerCase(),label.toLowerCase(),...(aliases[p.name]||[])]
   if(p.name==='模糊半径')list.push('毛玻璃半径')
   if(x.id===76)list.push('防抖时间','防抖时长','防抖延迟','等待时间','延迟时间','等待时长','延时','延迟','时间','时长')
@@ -405,7 +407,7 @@ function numericTargets(x,input){
  const change=/(?:\s|的|(?:重新)?(?:调整|调节|设置|设定|指定|修改|改变|调高|调低|调小|调大|调短|调长|提高|降低|增大|减小|减至|增至|缩短|压缩|缩减|延长|减少|增加|控制|缩小|放大|改|调|设|定|降|升|减|加|改动|变|拉长|压|降为)(?:到|至|为|成|在)?|为|到|至|取|约|用|:|=)+$/u
  const independent=/(?:行距|行高|标题|正文|刷新率|下载)$/
  if(/^#?\d+$/.test(text)&&Number(text.replace('#',''))===x.id)return {bound}
- for(const match of text.matchAll(/([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(毫秒|秒钟|秒|像素|赫兹|度|°|%|帧|倍|个|条|[a-z]+)?/g)){
+ for(const match of text.matchAll(/([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(字\/秒|毫秒|秒钟|秒|像素|赫兹|度|°|%|帧|倍|个|条|[a-z]+)?/g)){
   const lead=text.slice(0,match.index).split(/[,。;!?、\n]/).pop().trim()
   const rest=text.slice(match.index+match[0].length).trim()
   if(match[2]==='d'&&match[1]==='3'&&/^tilt/.test(rest))continue
@@ -472,6 +474,20 @@ function parameters(x,values=[],feedback='',targets=numericTargets(x,feedback)){
  })
 }
 function acceptance(x,v=parameters(x)){
+ if(x.id>=93){
+  const [a,b]=v
+  const detail={
+   93:'每秒 '+a+' 字，完整词块不拆开',
+   94:'展开与收起各 '+a+'ms，减弱动态时即时完成',
+   95:'每 '+a+' 秒一次，峰值 '+b+'%',
+   96:a?'上缘模糊半径 '+a+'px':'半径 0px，原图与效果区同样清晰',
+   97:a+' 秒一圈，亮段占周长 '+b+'%',
+   98:'顶部亮边不透明度 '+a+'%',
+   99:'按住不足 '+a+'ms 松开应取消',
+   100:'继续拖动 80px 时列表偏移约 '+(80/(1+a)).toFixed(1)+'px'
+  }
+  return x.check+'。'+detail[x.id]
+ }
  if(x.id===83&&v[0]===0)return '离地 80ms 试跳应失败，离开平台后没有额外起跳宽限'
  if(x.id===23&&v[1]===1)return '按时间匀速前进，到达终点且不越界'
  if(x.id===30&&v[0]===0)return '到达终点后保持静止，不越界'
@@ -529,7 +545,8 @@ function resolve(db,text='',options={}){
  if(!plan.explain&&allowed.length&&(
     (plan.excluded.has(15)&&!plan.excluded.has(2)&&(allowed[0]===2||plan.positive.includes(2)))||
     (plan.fallback&&glassSurfaces.includes(allowed[0]))||
-    (plan.bounce&&allowed[0]===30)
+    (plan.excluded.has(15)&&allowed[0]===96)||
+    (plan.bounce&&[30,82,100].includes(allowed[0]))
  ))plan.uncertain=true
  const clauses=[...new Set(plan.limits)]
  const other=plan.named.filter(n=>n!==allowed[0]&&!plan.excluded.has(n)&&byId(n))

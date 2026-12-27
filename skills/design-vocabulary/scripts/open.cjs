@@ -11,7 +11,7 @@ const normalize=s=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'')
 function entry(text,explicit){
  const q=normalize(text).replace(/^[请]?帮我/,'').replace(/^请/,'')
   .replace(/^(?:打开|查看|预览|让我看看|给我看看|看看|展示)/,'').replace(/[。！!]$/,'')
- if(!explicit&&/^(?:形色(?:设计词典)?|设计词典|词典)$/.test(q))return
+ if(!explicit&&/^(?:craftspec|质感谱|形色(?:设计词典)?|设计词典|词典)$/.test(q))return
  const db=require('../references/terms.json')
  const literal=db.find(t=>[t.cn,t.en].some(s=>normalize(s)===q))
  if(!explicit&&literal)return literal.id
